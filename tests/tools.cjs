@@ -244,7 +244,7 @@ test('on a wrist break, one-arm prep offers parallettes or a ring alternative, c
  const a=boot();a.run(`S.today.sid='D';S.today.maxTest=false;setWristBreak(true)`);let html=a.run('viewTrain(phase())');
  assert.match(html,/OAHS straddle shifts.*?Wrist break: Parallettes if the wrist allows, or swap\..*?setWristPick\('d8shifts','para'\)">On parallettes<.*?setWristPick\('d8shifts','alt'\)">Swap: Ring support shifts</s);
  assert.match(html,/Fingertip hold.*?Wrist break: Swap, or skip today\..*?setWristPick\('d11finger','alt'\)">Swap: One-arm ring support lean</s);
- assert.ok(!/Fingertip hold.*?On parallettes</s.test(html.slice(html.indexOf('>Fingertip hold<'),html.indexOf('>Tuck planche<'))),'fingertip holds cannot move to parallettes');
+ assert.ok(!/Fingertip hold.*?On parallettes</s.test(html.slice(html.indexOf('>Fingertip hold · 3 fingers<'),html.indexOf('>Tuck planche<'))),'fingertip holds cannot move to parallettes');
  assert.match(a.run('viewWristSwap(sess())'),/D is mostly palms-down\./,'the swap is offered, not forced');
  // Parallettes keeps the exercise, undimmed, logged with a variant, still outside the ladder.
  a.run(`setWristPick('d8shifts','para')`);html=a.run('viewTrain(phase())');
@@ -253,7 +253,7 @@ test('on a wrist break, one-arm prep offers parallettes or a ring alternative, c
  // The alternative takes the row, logs under its own id and names itself in the check-in.
  a.run(`setWristPick('d11finger','alt')`);html=a.run('viewTrain(phase())');
  assert.match(html,/<div class="ex wristAlt"><div class="exTop"><div class="exN">One-arm ring support lean<\/div><div class="exT">3 × up to 5s · 1:00 rest/);
- assert.match(html,/Wrist break: instead of Fingertip hold today\./);assert.ok(!html.includes('>Fingertip hold<'));
+ assert.match(html,/Wrist break: instead of Fingertip hold · 3 fingers today\./);assert.ok(!html.includes('>Fingertip hold · 3 fingers<'));
  a.run(`logSet('d11finger@wrist',0,5);logSet('d11finger@wrist',1,5);logSet('d11finger@wrist',2,5);logSet('d8shifts',0,3)`);
  assert.equal(a.run(`S.today.log['d11finger@wrist'].join()`),'5,5,5');
  a.run(`setWristPick('d11finger',null)`);assert.equal(a.run('S.today.wristPick.d11finger'),'alt','a row with logged sets keeps its choice');
@@ -301,5 +301,17 @@ test('a wrist break on a palms-down workout offers the longest-waiting pulling w
  a.run(`logSet('a8',0,6);setFeel('clean');finish()`);assert.equal(a.run('S.today.sid'),'D','D is owed and comes back next time');assert.equal(a.run('S.history[0].owes'),'D');
  a.run(`S.today.sid='D';S.today.selectionConfirmed=true;setWristBreak(true);logSet('d13support',0,15)`);assert.equal(a.run('viewWristSwap(sess())'),'','no offer once sets are logged');
  a.run('clearDay()');a.run('setWristBreak(true)');const before=a.json('S');a.fail(true);a.run(`switchForWrist('A')`);assert.deepEqual(a.json('S'),before);
+});
+test('each exercise shows its equipment beside the sets, following wrist-break choices',()=>{
+ const a=boot(),eq=(sid)=>{a.run(`S.today.sid='${sid}';S.today.maxTest=false`);return a.run('viewTrain(phase())');};
+ const has=(html,name,label)=>assert.match(html,new RegExp(name+'[^<]*<\\/div>.*?<span class="eq">'+label+'<\\/span>','s'),name+' shows '+label);
+ let html=eq('A');has(html,'Tuck front lever','Pull-up bar');has(html,'False grip ring rows','Rings');has(html,'OAHS shift practice','Floor');
+ html=eq('B');has(html,'Freestanding HSPU','Blocks or floor');has(html,'Freestanding deficit HSPU on bars','1 ft bars');has(html,'Dips','Dip bar or rings');
+ has(html,'Push ups','Low parallettes');has(html,'Band external rotations','Light band');has(html,'Rice bag wrists','Rice bag \u00b7 home');
+ assert.ok(!/Wrist and shoulder prep<\/div>.*?<span class="eq">/s.test(html.slice(html.indexOf('Wrist and shoulder prep'),html.indexOf('Freestanding HSPU'))),'warm-ups carry no label');
+ html=eq('D');has(html,'Fingertip hold \u00b7 3 fingers','Floor');has(html,'Tuck planche','Low parallettes');has(html,'Ring support hold','Rings');
+ a.run('setWristBreak(true);setWristPick(\'d8shifts\',\'para\')');html=a.run('viewTrain(phase())');has(html,'OAHS straddle shifts','Low parallettes');
+ a.run('setWristPick(\'d11finger\',\'alt\')');html=a.run('viewTrain(phase())');has(html,'One-arm ring support lean','Rings');
+ assert.ok(!html.includes('<span class="eq">Floor</span></div></div><div class="ex wristAlt'),'the swapped-out exercise is gone');
 });
 console.log(`${passed} tool groups passed.`);

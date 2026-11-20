@@ -94,6 +94,7 @@ button{font-family:inherit}
 .step .acts{margin:12px 0 4px}
 .chips .chip[aria-pressed]{font-family:var(--body);font-size:13px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:11px}
+.chips .eq{margin-left:auto;align-self:center;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--galv);text-align:right}
 .chip{min-width:48px;height:42px;padding:0 10px;background:var(--steel);border:1px solid var(--steel-hi);border-radius:3px;color:var(--galv);font-family:var(--mono);font-size:14px}
 .chip.on{background:var(--sodium);border-color:var(--sodium);color:var(--night);font-weight:700}
 .chip:active{transform:scale(.95)}
@@ -446,7 +447,7 @@ const DEFAULT_PLAN = [
       },
       {
         "id": "d11finger",
-        "n": "Fingertip hold",
+        "n": "Fingertip hold \u00b7 3 fingers",
         "max": "fingertip",
         "wrist": "Skip today.",
         "wristAlt": {
@@ -464,8 +465,8 @@ const DEFAULT_PLAN = [
         "unit": "s",
         "rest": 60,
         "cap": true,
-        "note": "Each side: weight on one arm, the other hand on its fingertips. Log the weaker side. Stop when you sag or wobble off.",
-        "progression": "Add 1s per hold after each clean session, up to 3 × 10s, then build to about 15s on the weaker side. Only then add brief free-hand lifts of 1–2s. No long one-arm holds."
+        "note": "Each side: weight on one arm, the other hand on three fingertips. Log the weaker side. Stop when you sag or wobble off.",
+        "progression": "Add 1s per hold after each clean session, up to 3 × 10s. Then drop to two fingertips at a shorter hold, and later one. Fewer fingers is the progression; brief free-hand lifts of 1–2s come only after that. No long one-arm holds."
       },
       {
         "id": "d12tuck",
@@ -666,6 +667,13 @@ function addHandstandPractice(plan){
   if(hspu&&hspu.progression===HSPU_PROGRESS_BEFORE)hspu.progression=HSPU_PROGRESS_NOW;
 }
 
+// What each exercise needs, shown beside its sets. Keyed by id so renamed stages keep their label.
+const EQUIPMENT={a9balance:"Floor",c9balance:"Floor",d8shifts:"Floor",d11finger:"Floor",t7:"Floor",
+  a8:"Pull-up bar",c8:"Pull-up bar",a3:"Pull-up bar",c3:"Pull-up bar",c6:"Pull-up bar",t6:"Pull-up bar",t2:"Pull-up bar",
+  a6:"Rings",d13support:"Rings",b10dips:"Dip bar or rings",
+  b3:"Blocks or floor",t3:"Blocks or floor",b4free:"1 ft bars",
+  b11push:"Low parallettes",c10lean:"Low parallettes",d9lean:"Low parallettes",d12tuck:"Low parallettes",t8:"Low parallettes",
+  b12er:"Light band",d14er:"Light band",b7:"Rice bag \u00b7 home",d7:"Rice bag \u00b7 home"};
 const PRS={fingertip:["Fingertip hold","s"],planche:["Tuck planche","s"],pullup:["Pull ups",""],hspu:["HSPU",""],lever:["Tuck lever","s"],dip:["Dips",""],pushup:["Push ups",""]};
 const KEY="barlog.v1";
 const PLAN_VERSION=4;
@@ -729,6 +737,8 @@ const WRIST_ALT_SUFFIX="@wrist";
 const wristAltId=e=>e.id+WRIST_ALT_SUFFIX;
 const wristAltOf=e=>e.wristAlt&&typeof e.wristAlt==="object"&&typeof e.wristAlt.n==="string"&&e.wristAlt.n?e.wristAlt:null;
 const wristPickOf=e=>S.today.wristBreak&&e.wrist&&S.today.wristPick?S.today.wristPick[e.id]:undefined;
+// A ring alternative runs on rings; a parallettes pick moves the exercise to the low parallettes.
+function equipmentOf(e){ return e.wristOf?"Rings":wristPickOf(e)==="para"?"Low parallettes":EQUIPMENT[e.id]||""; }
 function wristView(e){
   if(wristPickOf(e)!=="alt")return e;
   const alt=wristAltOf(e); if(!alt)return e;
@@ -998,6 +1008,20 @@ function addWristAlternatives(plan){
     if(d.wristAlt)e.wristAlt=JSON.parse(JSON.stringify(d.wristAlt));
   }
 }
+// The fingertip hold now names its finger count and stages down 3, 2, 1. Renamed once, and the
+// note and progression replaced only where they still match the earlier default.
+const FINGER_OLD={n:"Fingertip hold",
+  note:"Each side: weight on one arm, the other hand on its fingertips. Log the weaker side. Stop when you sag or wobble off.",
+  progression:"Add 1s per hold after each clean session, up to 3 \u00d7 10s, then build to about 15s on the weaker side. Only then add brief free-hand lifts of 1\u20132s. No long one-arm holds."};
+function addFingerStages(plan){
+  const def=DEFAULT_PLAN.find(p=>p.id==="D")?.ex.find(e=>e.id==="d11finger"); if(!def)return;
+  for(const p of plan)for(const e of p.ex){
+    if(e.id!=="d11finger"||e.n!==FINGER_OLD.n)continue;
+    e.n=def.n;
+    if(e.note===FINGER_OLD.note)e.note=def.note;
+    if(e.progression===FINGER_OLD.progression)e.progression=def.progression;
+  }
+}
 // Regular exercises that have a benchmark get its key, added once where still the default.
 const MAX_KEYS={"a8": "lever", "c8": "lever", "b3": "hspu", "c3": "pullup", "d11finger": "fingertip", "d12tuck": "planche"};
 function addMaxKeys(plan){
@@ -1022,6 +1046,7 @@ const PLAN_PATCHES=[
   {key:"plancheWristVersion",v4Only:true,apply:keepPlancheOnWristBreak},
   {key:"wristAltVersion",v4Only:true,apply:addWristAlternatives},
   {key:"maxKeysVersion",v4Only:true,apply:addMaxKeys},
+  {key:"fingerStagesVersion",v4Only:true,apply:addFingerStages},
 ];
 function patchFlags(value){ return Object.fromEntries(PLAN_PATCHES.map(p=>[p.key,value(p.key)])); }
 // `saved` is the stored record (state, backup or archive) whose flags say what already ran.
@@ -1159,7 +1184,11 @@ const LADDERS={
   b12er:ER_LADDER, d14er:ER_LADDER,
   c3:{unit:"reps",mode:"one",step:1,top:6,clean:2,next:"4 \u00d7 6 reached. Reassess difficulty before adding sets."},
   c6:{unit:"reps",mode:"one",step:1,top:8,clean:2,next:"3 \u00d7 8 reached. Time for a harder variation."},
-  d11finger:{unit:"s",mode:"all",step:1,top:10,clean:1,next:"3 \u00d7 10s reached. Build the weaker side toward about 15s, then add brief free-hand lifts of 1\u20132s."},
+  // Fewer fingertips on the floor is the progression; each stage restarts at a shorter hold.
+  d11finger:{unit:"s",mode:"all",step:1,top:10,clean:1,next:"3 \u00d7 10s reached on one fingertip. Build the weaker side toward about 15s, then add brief free-hand lifts of 1\u20132s.",
+    stages:[{n:"Fingertip hold \u00b7 3 fingers"},
+      {n:"Fingertip hold \u00b7 2 fingers",reps:3,note:"Each side: weight on one arm, the other hand on two fingertips. Log the weaker side. Stop when you sag or wobble off."},
+      {n:"Fingertip hold \u00b7 1 finger",reps:2,note:"Each side: weight on one arm, the other hand on one fingertip. Log the weaker side. Stop when you sag or wobble off."}]},
   d12tuck:{unit:"s",mode:"half",step:1,top:8,clean:2,next:"4 \u00d7 8s reached. Move to the next stage.",
     stages:[{n:"Tuck planche"},
       {n:"Flat tuck planche",reps:5,note:"Hips up to shoulder height, back flat, straight arms. Stop when hips drop or elbows bend. Fix the chip to your actual seconds."},
@@ -2055,6 +2084,7 @@ function viewTrain(ph){
       if(e.amrap){h+=benchmarkField(e,i,v);continue;}
       h+='<button class="chip'+(on?" on":"")+'" onclick="logSet(\''+e.id+'\','+i+','+(i<cnt?tg[i]:tgt)+')">'+(on?v+unitOf(e):tg[i]+unitOf(e))+'</button>';
     }
+    const eq=equipmentOf(e); if(eq)h+='<span class="eq">'+esc(eq)+'</span>';
     h+='</div>';
     if(done>0&&!e.amrap)h+='<div class="adj"><span class="adjL">Fix last</span><button class="adjB" title="Adjust last logged set by one unit" onclick="nudge(\''+e.id+'\',-1)">−</button><button class="adjB" title="Adjust last logged set by one unit" onclick="nudge(\''+e.id+'\',1)">+</button></div>';
     h+='</div>';

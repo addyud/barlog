@@ -318,4 +318,21 @@ test('the lever milestone stages both A and C together; ring support stages to r
  b.run(`S.plan[3].ex.find(e=>e.id==='d13support').reps=30`);train(b,'D',['d13support'],'clean');train(b,'D',['d13support'],'clean');b.run(`S.today.sid='D';S.today.maxTest=false`);
  assert.equal(steps(b,'D').d13support.swap,undefined,'end of the ring chain');
 });
+test('the fingertip hold stages down from 3 to 2 to 1 finger, each restarting at a shorter hold',()=>{
+ const a=boot();const f=()=>ex(a,'D','d11finger');
+ assert.equal(f().n,'Fingertip hold \u00b7 3 fingers');assert.equal(f().reps,5);assert.match(f().note,/three fingertips/);
+ a.run(`S.plan[3].ex.find(e=>e.id==='d11finger').reps=10`);train(a,'D',['d11finger'],'clean');a.run(`S.today.sid='D';S.today.maxTest=false`);
+ let p=steps(a,'D').d11finger;assert.equal(p.kind,'milestone');assert.equal(p.swap.n,'Fingertip hold \u00b7 2 fingers');
+ assert.match(a.run('viewTrain(phase())'),/Switch to Fingertip hold \u00b7 2 fingers \u00b7 3 \u00d7 3/);
+ a.run(`stepAction('d11finger','swap')`);assert.equal(f().n,'Fingertip hold \u00b7 2 fingers');assert.equal(f().reps,3);assert.match(f().note,/two fingertips/);
+ a.run(`S.plan[3].ex.find(e=>e.id==='d11finger').reps=10`);train(a,'D',['d11finger'],'clean');a.run(`S.today.sid='D';S.today.maxTest=false`);
+ p=steps(a,'D').d11finger;assert.equal(p.swap.n,'Fingertip hold \u00b7 1 finger');a.run(`stepAction('d11finger','swap')`);assert.equal(f().reps,2);assert.match(f().note,/one fingertip/);
+});
+test('a saved plan gets the finger count once; personal notes are kept',()=>{
+ const a=boot(),old=a.json('S');delete old.fingerStagesVersion;
+ const e=old.plan[3].ex.find(x=>x.id==='d11finger');e.n='Fingertip hold';e.note='Each side: weight on one arm, the other hand on its fingertips. Log the weaker side. Stop when you sag or wobble off.';e.progression='My own progression';
+ const b=boot(old),g=ex(b,'D','d11finger');
+ assert.equal(g.n,'Fingertip hold \u00b7 3 fingers');assert.match(g.note,/three fingertips/);assert.equal(g.progression,'My own progression');assert.equal(b.run('S.fingerStagesVersion'),1);
+ const c=boot(b.json('S'));assert.equal(ex(c,'D','d11finger').n,'Fingertip hold \u00b7 3 fingers','applied once');
+});
 console.log(`${passed} progression groups passed.`);
