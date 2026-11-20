@@ -267,7 +267,7 @@ test('the push-up milestone offers pike push ups, then elevated pike, then only 
  assert.deepEqual(a.json('S.progress.log[0]'),{date:'2026-09-25',sid:'B',id:'b11push',n:'Push ups → Pike push ups',kind:'swap',from:'3 × 15',to:'3 × 8'});
  assert.equal(a.run('S.progress.pending.B.id'),'b11push');assert.equal(steps(a,'B').b11push.kind,'wait','the climb restarts');
  assert.match(a.run('viewProgress()'),/Push ups → Pike push ups<\/span> · Switched · 3 × 15 → 3 × 8/);
- assert.match(a.run('coachSummary()'),/- Pike push ups: 3 × 8, rest 90s, ladder top 15/);
+ assert.match(a.run('coachSummary()'),/- Pike push ups: 3 × 8, rest 60s, ladder top 15/);
  a.run(`S.plan[1].ex.find(e=>e.id==='b11push').reps=15`);train(a,'B',['b11push'],'clean');a.run(`S.today.sid='B';S.today.maxTest=false`);
  p=steps(a,'B').b11push;assert.equal(p.swap.n,'Elevated pike push ups');a.run(`stepAction('b11push','swap')`);assert.equal(push().n,'Elevated pike push ups');
  a.run(`S.plan[1].ex.find(e=>e.id==='b11push').reps=15`);train(a,'B',['b11push'],'clean');a.run(`S.today.sid='B';S.today.maxTest=false`);

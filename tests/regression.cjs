@@ -216,7 +216,7 @@ test('OAHS: D is the one-arm session, fingertip holds lead to lifts; saved plans
 test('deficit HSPU: two optional slow-descent singles; saved cues update without changing logs or personal edits',()=>{
  run(`S=blank();S.today.sid='B';S.today.maxTest=false;tab='train';render()`);
  const ex=json(`S.plan[1].ex.find(e=>e.id==='b4free')`);
- assert.equal(ex.sets,2);assert.equal(ex.reps,1);assert.equal(ex.rest,180);assert.equal(ex.optional,true);
+ assert.equal(ex.sets,2);assert.equal(ex.reps,1);assert.equal(ex.rest,150);assert.equal(ex.optional,true);
  assert.ok(ex.note.startsWith('2 singles with a slow, controlled descent.'));
  const old="0–2 clean singles on bars, only if you're still fresh after the regular HSPUs. No wall.";
  run(`delete S.deficitDescentVersion;S.plan[1].ex.find(e=>e.id==='b4free').note=${JSON.stringify(old)};S.today.log.b4free=[1];S.history=[{sid:'B',date:'2026-09-24',detail:[{id:'b4free',sets:[1,1]}]}];save()`);

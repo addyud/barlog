@@ -63,7 +63,7 @@ test('AI summary carries plan, sessions, check-ins, misses, step ups and maxes',
  a.run(`S.today.sid='B';S.today.maxTest=false;logSet('b3',0,1);logSet('b3',1,1);logSet('b3',2,1);logSet('b3',3,1);logSet('b3',4,1);[0,1,2].forEach(i=>logSet('b11push',i,10));nudge('b11push',-2);setFeel('grindy');toggleFeelEx('b11push');finish()`);
  train(a,'B',['b3'],'clean');a.run(`S.today.sid='B';S.today.maxTest=false;stepAction('b3','accept');S.prs.hspu=[{date:'2026-09-20',value:3}]`);
  const t=a.run('coachSummary()');
- for(const want of ['CURRENT PLAN (A–D rotation; next up: C)','- Freestanding HSPU: 1×2 + 4×1, rest 180s, ladder top 2',
+ for(const want of ['CURRENT PLAN (A–D rotation; next up: C)','- Freestanding HSPU: 1×2 + 4×1, rest 150s, ladder top 2',
   '2026-09-25 B [Grindy: Push ups]','  Push ups: 10,10,8 (target 10,10,10)','2026-09-25 B [Clean]',
   'Freestanding HSPU: Stepped up 5 × 1 → 1×2 + 4×1','HSPU 3 (2026-09-20)','My question: '])assert.ok(t.includes(want),want);
  assert.ok(!t.includes('Warm up'),'prep work left out');assert.ok(!/Max /.test(t),'benchmarks are not part of the plan list');
@@ -313,5 +313,23 @@ test('each exercise shows its equipment beside the sets, following wrist-break c
  a.run('setWristBreak(true);setWristPick(\'d8shifts\',\'para\')');html=a.run('viewTrain(phase())');has(html,'OAHS straddle shifts','Low parallettes');
  a.run('setWristPick(\'d11finger\',\'alt\')');html=a.run('viewTrain(phase())');has(html,'One-arm ring support lean','Rings');
  assert.ok(!html.includes('<span class="eq">Floor</span></div></div><div class="ex wristAlt'),'the swapped-out exercise is gone');
+});
+test('a saved plan gets the shorter rests once; a rest you set yourself is kept',()=>{
+ const a=boot(),old=a.json('S');delete old.restVersion;
+ const f=(sid,id)=>old.plan.find(p=>p.id===sid).ex.find(e=>e.id===id);
+ f('B','b3').rest=180;f('B','b3').note='Clean singles, about 3 min apart. Stop before a grind or losing balance.';
+ f('A','a8').rest=90;f('A','a8').note='Stop when hips drop. Rest 90\u2013120s. Fix the chip to your actual seconds.';
+ f('A','a3').rest=150;f('A','a3').note='My own note about rest 150\u2013180s.';
+ f('C','c3').rest=200;f('B','b11push').rest=90;
+ const b=boot(old),g=(sid,id)=>b.json(`S.plan.find(p=>p.id==='${sid}').ex.find(e=>e.id==='${id}')`);
+ assert.equal(g('B','b3').rest,150);assert.match(g('B','b3').note,/about 2\.5 min apart/);
+ assert.equal(g('A','a8').rest,75);assert.match(g('A','a8').note,/Rest 60\u201390s\./);
+ assert.equal(g('A','a3').rest,120);assert.equal(g('A','a3').note,'My own note about rest 150\u2013180s.','a personal note is kept');
+ assert.equal(g('C','c3').rest,200,'a rest you set yourself is kept');assert.equal(g('B','b11push').rest,60);
+ assert.equal(b.run('S.restVersion'),1);
+ const c=boot(b.json('S'));assert.equal(c.json(`S.plan.find(p=>p.id==='B').ex.find(e=>e.id==='b3')`).rest,150,'applied once');
+ const fresh=boot(),r={};for(const p of fresh.json('S.plan'))for(const e of p.ex)if(e.rest)r[e.id]=e.rest;
+ assert.deepEqual([r.a8,r.a3,r.a6,r.b3,r.b4free,r.b10dips,r.b11push,r.b12er,r.c8,r.c3,r.c6,r.c10lean,r.d11finger,r.d12tuck,r.d9lean,r.d13support,r.d14er],
+   [75,120,60,150,150,90,60,30,75,90,60,45,60,90,75,45,30]);
 });
 console.log(`${passed} tool groups passed.`);
