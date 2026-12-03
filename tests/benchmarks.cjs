@@ -4,8 +4,8 @@ function test(name,f){f();passed++;console.log('PASS '+name)}
 test('blank results replace benchmark targets in Train',()=>{
  const a=boot();a.run("pickSession('T');confirmSessionChange()");
  for(const html of [a.run('viewTrain(phase())')]){
-  assert.equal((html.match(/placeholder="Your result" value=""/g)||[]).length,5);
-  assert.ok(!/onclick="(?:bfLogSet|logSet)\('t[23768]'/.test(html));
+  assert.equal((html.match(/placeholder="Your result" value=""/g)||[]).length,7);
+  assert.ok(!/onclick="(?:bfLogSet|logSet)\('t(?:[23678]|9|10)'/.test(html));
  }
  assert.ok(!a.run('viewCalendar()').includes('Calendar start'));
 });

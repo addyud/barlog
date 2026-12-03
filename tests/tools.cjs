@@ -179,7 +179,7 @@ test('a due max is scheduled after the warm-up, runs that exercise light, and ca
  assert.equal(a.run(`S.history[0].detail.find(x=>x.id==='t3').sets[0]`),4);
  const p=a.json(`sessionProgress(S.plan.find(x=>x.id==='B'))`);assert.equal(p.b3.streak,0,'the max day does not count');assert.equal(p.b12er.streak,1);
  html=a.run(`S.today.sid='B';viewTrain(phase())`);
- assert.match(html,/Last 25\/09<\/span> 1, 1, 1 <span>· max day<\/span>/);assert.match(html,/Nothing due\. HSPU: last max this week\./);
+ assert.match(html,/Last 25\/09<\/span> 1, 1, 1 <span>· max day<\/span>/);assert.match(html,/Not today: a max was tested in the last week\./,'dips and push ups are still untested');
  assert.match(a.run(`S.today.sid='A';viewTrain(phase())`),/Not today: a max was tested in the last week\./);
  assert.match(a.run('coachSummary()'),/2026-09-25 B \(max test: hspu\) \[Clean\]/);
  a.run('openHist=0');assert.match(a.run('viewHistory()'),/Max test: HSPU/);
@@ -195,19 +195,47 @@ test('a due max is scheduled after the warm-up, runs that exercise light, and ca
  a.run(`setMaxTest('nope')`);assert.equal(a.run('S.today.maxTest'),'pullup');
  const before=a.json('S');a.fail(true);a.run('setMaxTest(false)');assert.deepEqual(a.json('S'),before);
 });
-test('max tests wait six weeks per lift, step aside for light sessions and wrist breaks, and keep a pending change',()=>{
- const a=boot();a.run(`S.prs.hspu=[{date:'2026-08-10',value:3}];S.prs.lever=[{date:'2026-09-10',value:8}];S.today.sid='B'`);
- assert.match(a.run('viewTrain(phase())'),/Due: HSPU, last max 6 weeks ago/);
- a.run(`S.prs.hspu=[{date:'2026-09-01',value:3}]`);assert.match(a.run('viewTrain(phase())'),/Nothing due\. HSPU: last max 3 weeks ago\./);
- a.run(`S.prs.hspu=[{date:'2026-08-13',value:3}];setTargetMode('reduced')`);assert.match(a.run('viewTrain(phase())'),/Not on a light session/);
+test('max tests count sessions that trained the lift, not weeks, and the longest wait goes first',()=>{
+ const a=boot();
+ const rows=(n,sid,ids,start,extra='')=>a.run(`for(let i=0;i<${n};i++)S.history.unshift({date:'2026-09-'+String(${start}+i).padStart(2,'0'),sid:'${sid}',targetMode:'normal',detail:${JSON.stringify(ids)}.map(id=>({id,sets:[1]}))${extra}})`);
+ a.run(`S.prs.hspu=[{date:'2026-08-01',value:3}];S.prs.dip=[{date:'2026-08-01',value:9}];S.prs.pushup=[{date:'2026-08-01',value:20}];S.today.sid='B'`);
+ assert.match(a.run('viewTrain(phase())'),/Nothing due\. HSPU: 0 of 6 sessions since the last max; Dips: 0 of 6 sessions since the last max; Push ups: 0 of 6/,'eight weeks off does not make a max due');
+ rows(5,'B',['b3'],1);
+ assert.match(a.run('viewTrain(phase())'),/HSPU: 5 of 6 sessions since the last max/);
+ rows(2,'B',['b3'],6,",targetMode:'reduced'");rows(2,'B',['b3'],8,",wristBreak:true");rows(1,'A',['a8'],10);
+ assert.match(a.run('viewTrain(phase())'),/HSPU: 5 of 6/,'light, wrist-break and other-lift sessions do not count');
+ rows(1,'B',['b3'],11);
+ assert.match(a.run('viewTrain(phase())'),/Due: HSPU, 6 of 6 sessions since the last max/);
+ rows(7,'B',['b10dips'],12);
+ assert.match(a.run('viewTrain(phase())'),/Due: Dips, 7 of 6 sessions since the last max/,'the longest wait goes first');
+ a.run('setMaxTest(false);setMaxTest(true)');assert.equal(a.run('S.today.maxTest'),'dip','switching on picks the longest wait');
+ a.run(`delete S.today.maxTest;S.prs.dip=[{date:'2026-09-20',value:10}]`);
+ assert.match(a.run('viewTrain(phase())'),/Not today: a max was tested in the last week\./);
+ a.run(`S.prs.dip=[{date:'2026-09-01',value:10}];S.prs.pushup=[]`);
+ assert.match(a.run('viewTrain(phase())'),/Due: Push ups, no max recorded yet/,'never tested counts as the longest wait');
+ a.run(`S.history=[];S.prs.pushup=[{date:'2026-08-01',value:20}];S.prs.dip=[{date:'2026-08-01',value:9}];S.prs.hspu=[{date:'2026-08-01',value:3}]`);rows(6,'B',['b3'],1);
+ a.run(`setTargetMode('reduced')`);assert.match(a.run('viewTrain(phase())'),/Not on a light session/);
  a.run(`setTargetMode('normal');setWristBreak(true)`);assert.match(a.run('viewTrain(phase())'),/Not on a wrist break/);
  a.run(`setWristBreak(false)`);assert.match(a.run('viewTrain(phase())'),/Due: HSPU/);
- a.run(`S.progress.pending.B={id:'b3',date:'2026-09-20'};[0,1,2].forEach(i=>logSet('b3',i,1));finish()`);
+ a.run(`S.progress.pending.B={id:'b3',date:'2026-09-20'};recordBenchmark('t3',0,'4',false);[0,1,2].forEach(i=>logSet('b3',i,1));finish()`);
  assert.equal(a.run('S.progress.pending.B.id'),'b3','a light max day does not train the change');
+ assert.equal(a.run(`sessionsSinceMax('hspu')`),0,'the new result restarts the count');
  const saved=a.json('S');delete saved.maxKeysVersion;for(const p of saved.plan)for(const e of p.ex)delete e.max;saved.plan[2].ex.find(e=>e.id==='c3').n='Weighted pull ups';
  const b=boot(saved);assert.equal(b.run(`S.plan[1].ex.find(e=>e.id==='b3').max`),'hspu');assert.equal(b.run(`S.plan[2].ex.find(e=>e.id==='c3').max`),undefined,'renamed exercise untouched');
  assert.equal(b.run(`S.plan[2].ex.find(e=>e.id==='c8').max`),'lever');assert.equal(b.run('S.maxKeysVersion'),1);
  assert.equal(boot().run(`S.today.sid='T';maxControl(sess())`),'','no switch on the benchmark session');
+});
+test('dips and push ups gain benchmarks once in a saved plan',()=>{
+ const old=boot().json('S');delete old.dipPushMaxVersion;
+ const t=old.plan.find(p=>p.testOnly);t.ex=t.ex.filter(e=>!['t9','t10'].includes(e.id));
+ const B=old.plan.find(p=>p.id==='B');delete B.ex.find(e=>e.id==='b10dips').max;const pu=B.ex.find(e=>e.id==='b11push');delete pu.max;pu.n='Pike push ups';
+ const a=boot(old);
+ assert.deepEqual(a.json(`S.plan.find(p=>p.testOnly).ex.map(e=>e.id)`).slice(-2),['t9','t10']);
+ assert.equal(a.run(`S.plan[1].ex.find(e=>e.id==='b10dips').max`),'dip');
+ assert.equal(a.run(`S.plan[1].ex.find(e=>e.id==='b11push').max`),undefined,'a changed stage is left alone');
+ assert.equal(a.run('S.dipPushMaxVersion'),1);
+ const later=a.json('S');later.plan.find(p=>p.testOnly).ex=later.plan.find(p=>p.testOnly).ex.filter(e=>e.id!=='t9');
+ assert.ok(!boot(later).json(`S.plan.find(p=>p.testOnly).ex.map(e=>e.id)`).includes('t9'),'a deliberate removal sticks');
 });
 test('planche work stays in on a wrist break: hinted, not dimmed, counting toward its ladder',()=>{
  const a=boot();a.run(`S.today.sid='D';S.today.maxTest=false;setWristBreak(true)`);let html=a.run('viewTrain(phase())');

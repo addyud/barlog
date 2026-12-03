@@ -162,7 +162,7 @@ test('saved plans get the shorter notes once; personal edits, doses and records 
 test('Sep 24 rebalance: default layout, explicit reduction, and a one-time conservative update for saved plans',()=>{
  const ids=sid=>json(`S.plan.find(p=>p.id==='${sid}').ex.map(e=>e.id)`);
  const B=['b1','b3','b4free','b10dips','b11push','b12er','b7'], C=['c1','c9balance','c8','c3','c6','c10lean'],
-   D=['d1','d8shifts','d11finger','d12tuck','d9lean','d13support','d14er','d7'], T=['t1','t7','t8','t3','t6','t2'];
+   D=['d1','d8shifts','d11finger','d12tuck','d9lean','d13support','d14er','d7'], T=['t1','t7','t8','t3','t6','t2','t9','t10'];
  run('S=blank()');assert.deepEqual(ids('B'),B);assert.deepEqual(ids('C'),C);assert.deepEqual(ids('D'),D);assert.deepEqual(ids('T'),T);
  assert.equal(run('S.plan[3].name'),'OAHS / planche');assert.ok(!run(`S.plan.flatMap(p=>p.ex).some(e=>e.id==='d10hspu')`),'no HSPU on D');
  assert.ok(run(`S.plan[1].ex.find(e=>e.id==='b10dips').optional`));

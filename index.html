@@ -274,6 +274,7 @@ const DEFAULT_PLAN = [
       {
         "id": "b10dips",
         "n": "Dips",
+        "max": "dip",
         "tier": "main",
         "sets": 3,
         "reps": 5,
@@ -286,6 +287,7 @@ const DEFAULT_PLAN = [
       {
         "id": "b11push",
         "n": "Push ups",
+        "max": "pushup",
         "wrist": "On parallettes or fists, or skip today.",
         "tier": "accessory",
         "sets": 3,
@@ -609,6 +611,32 @@ const DEFAULT_PLAN = [
         "amrap": true,
         "optional": true,
         "pr": "pullup"
+      },
+      {
+        "id": "t9",
+        "n": "Max dips",
+        "tier": "main",
+        "sets": 1,
+        "reps": 1,
+        "unit": "reps",
+        "rest": 300,
+        "note": "Comfortable depth. Stop at the last clean rep, or sooner if your shoulder complains, and enter your actual count.",
+        "amrap": true,
+        "optional": true,
+        "pr": "dip"
+      },
+      {
+        "id": "t10",
+        "n": "Max push ups",
+        "tier": "main",
+        "sets": 1,
+        "reps": 1,
+        "unit": "reps",
+        "rest": 300,
+        "note": "Full range. Stop at the last clean rep and enter your actual count.",
+        "amrap": true,
+        "optional": true,
+        "pr": "pushup"
       }
     ]
   }
@@ -670,9 +698,9 @@ function addHandstandPractice(plan){
 // What each exercise needs, shown beside its sets. Keyed by id so renamed stages keep their label.
 const EQUIPMENT={a9balance:"Floor",c9balance:"Floor",d8shifts:"Floor",d11finger:"Floor",t7:"Floor",
   a8:"Pull-up bar",c8:"Pull-up bar",a3:"Pull-up bar",c3:"Pull-up bar",c6:"Pull-up bar",t6:"Pull-up bar",t2:"Pull-up bar",
-  a6:"Rings",d13support:"Rings",b10dips:"Dip bar or rings",
+  a6:"Rings",d13support:"Rings",b10dips:"Dip bar or rings",t9:"Dip bar or rings",
   b3:"Blocks or floor",t3:"Blocks or floor",b4free:"1 ft bars",
-  b11push:"Low parallettes",c10lean:"Low parallettes",d9lean:"Low parallettes",d12tuck:"Low parallettes",t8:"Low parallettes",
+  b11push:"Low parallettes",c10lean:"Low parallettes",d9lean:"Low parallettes",d12tuck:"Low parallettes",t8:"Low parallettes",t10:"Low parallettes",
   b12er:"Light band",d14er:"Light band",b7:"Rice bag \u00b7 home",d7:"Rice bag \u00b7 home"};
 const PRS={fingertip:["Fingertip hold","s"],planche:["Tuck planche","s"],pullup:["Pull ups",""],hspu:["HSPU",""],lever:["Tuck lever","s"],dip:["Dips",""],pushup:["Push ups",""]};
 const KEY="barlog.v1";
@@ -765,30 +793,49 @@ function setWristBreak(on){
 }
 /* ── max tests ──
    A regular exercise with a `max` key pairs with the benchmark of that key. A max is due
-   when no result for it has been recorded in six weeks (or ever), at most one max in any
-   seven days, never on a light session or wrist break. The due benchmark goes in after the
-   warm-up of the first workout holding that exercise; that exercise runs light that day and
-   the day never counts toward its ladder. today.maxTest: undefined = automatic, a key =
-   chosen, false = switched off for this workout. */
-const MAX_EVERY_DAYS=42, MAX_GAP_DAYS=7;
+   once that exercise has been trained in six full sessions since its last result (or has
+   never been tested). Time off does not count: only sessions that trained it. Light
+   sessions, wrist-break sessions of a palms-down exercise, and max days for that key don't
+   count either. At most one max in any seven days, never on a light session or wrist break.
+   When several are due, the one with the most sessions since its last max goes first.
+   The due benchmark goes in after the warm-up of the workout holding that exercise; that
+   exercise runs light that day and the day never counts toward its ladder.
+   today.maxTest: undefined = automatic, a key = chosen, false = switched off for this workout. */
+const MAX_EVERY_SESSIONS=6, MAX_GAP_DAYS=7;
 function lastMaxDate(key){ return (S.prs[key]||[]).map(x=>String(x.date)).sort().pop()||null; }
 function lastAnyMaxDate(){
   const dates=Object.keys(S.prs).map(lastMaxDate).concat(S.history.filter(r=>r.maxTest).map(r=>String(r.date))).filter(Boolean).sort();
   return dates.pop()||null;
 }
+// Full sessions since the last result for `key` that trained an exercise paired with it.
+function sessionsSinceMax(key){
+  const last=lastMaxDate(key);
+  if(last==null)return Infinity;
+  let n=0;
+  for(const r of S.history){
+    if(String(r.date)<=last||r.targetMode==="reduced"||r.maxTest===key||!r.detail)continue;
+    const p=S.plan.find(q=>q.id===r.sid); if(!p||p.testOnly)continue;
+    const hit=p.ex.some(e=>e.max===key&&!(r.wristBreak&&e.wrist)&&r.detail.some(d=>(d.id?d.id===e.id:d.n===e.n&&d.unit===e.unit)&&d.sets&&d.sets.length));
+    if(hit)n++;
+  }
+  return n;
+}
 function maxCandidates(s){
   const t=S.plan.find(p=>p.testOnly); if(!t||s.testOnly)return [];
-  return s.ex.map(e=>({e,b:e.max&&t.ex.find(b=>b.amrap&&b.pr===e.max)})).filter(c=>c.b);
+  const seen=new Set();
+  return s.ex.map(e=>({e,b:e.max&&t.ex.find(b=>b.amrap&&b.pr===e.max)})).filter(c=>c.b&&!seen.has(c.e.max)&&seen.add(c.e.max));
 }
-function maxDue(key){
-  const last=lastMaxDate(key);
-  return last==null||dateNumber(dayKey())-dateNumber(last)>=MAX_EVERY_DAYS;
+function maxDue(key){ return sessionsSinceMax(key)>=MAX_EVERY_SESSIONS; }
+// Due candidates, most overdue first (never tested counts as most overdue); ties keep plan order.
+function dueByWait(s){
+  return maxCandidates(s).map((c,i)=>({c,i,n:sessionsSinceMax(c.e.max)})).filter(x=>x.n>=MAX_EVERY_SESSIONS)
+    .sort((a,b)=>b.n-a.n||a.i-b.i).map(x=>x.c);
 }
 function autoMaxKey(s){
   if(S.today.wristBreak||S.targetMode==="reduced")return null;
   const any=lastAnyMaxDate();
   if(any&&dateNumber(dayKey())-dateNumber(any)<MAX_GAP_DAYS)return null;
-  const c=maxCandidates(s).find(c=>maxDue(c.e.max));
+  const c=dueByWait(s)[0];
   return c?c.e.max:null;
 }
 function maxTestToday(s){
@@ -804,7 +851,7 @@ function todayExercises(s){
 function setMaxTest(v){
   const s=sess(), previous=S.today.maxTest;
   if(v===false)S.today.maxTest=false;
-  else if(v===true){ const c=maxCandidates(s); if(!c.length)return; S.today.maxTest=(c.find(c=>maxDue(c.e.max))||c[0]).e.max; }
+  else if(v===true){ const c=maxCandidates(s); if(!c.length)return; S.today.maxTest=(dueByWait(s)[0]||c[0]).e.max; }
   else if(maxCandidates(s).some(c=>c.e.max===v))S.today.maxTest=v;
   else return;
   if(!save()){ if(previous===undefined)delete S.today.maxTest; else S.today.maxTest=previous; render(); return; }
@@ -814,7 +861,7 @@ const benchName=b=>{ const n=b.n.replace(/^Max /,""); return n.charAt(0).toUpper
 function maxControl(s){
   const c=maxCandidates(s); if(!c.length)return "";
   const m=maxTestToday(s), on=!!m, auto=S.today.maxTest===undefined;
-  const ago=key=>{ const d=lastMaxDate(key); if(!d)return "no max recorded yet"; const w=Math.floor((dateNumber(dayKey())-dateNumber(d))/7); return "last max "+(w<1?"this week":w===1?"a week ago":w+" weeks ago"); };
+  const ago=key=>{ const n=sessionsSinceMax(key); if(n===Infinity)return "no max recorded yet"; return n+" of "+MAX_EVERY_SESSIONS+" sessions since the last max"; };
   let sub;
   if(on)sub=(auto?"Due: ":"")+benchName(m.b)+", "+ago(m.e.max)+". Goes in after the warm-up; "+m.e.n+" runs light today and the day doesn\u2019t count toward its ladder.";
   else if(S.today.maxTest===false)sub="Skipped for this workout. It comes back when next due.";
@@ -1037,11 +1084,24 @@ function shortenRests(plan){
   }
 }
 // Regular exercises that have a benchmark get its key, added once where still the default.
-const MAX_KEYS={"a8": "lever", "c8": "lever", "b3": "hspu", "c3": "pullup", "d11finger": "fingertip", "d12tuck": "planche"};
+const MAX_KEYS={"a8": "lever", "c8": "lever", "b3": "hspu", "c3": "pullup", "d11finger": "fingertip", "d12tuck": "planche", "b10dips": "dip", "b11push": "pushup"};
 function addMaxKeys(plan){
   for(const p of plan)for(const e of p.ex){
     const def=DEFAULT_PLAN.find(x=>x.id===p.id)?.ex.find(x=>x.id===e.id);
     if(def&&MAX_KEYS[e.id]&&e.n===def.n&&e.max===undefined)e.max=MAX_KEYS[e.id];
+  }
+}
+// Dips and push ups get benchmarks: the two max entries join the benchmark session and the
+// regular exercises get their keys, once, only where still the default.
+function addDipPushMaxes(plan){
+  const t=plan.find(p=>p.testOnly), defT=DEFAULT_PLAN.find(p=>p.testOnly);
+  if(t&&defT)for(const id of ["t9","t10"]){
+    const def=defT.ex.find(e=>e.id===id);
+    if(def&&!t.ex.some(e=>e.id===id||e.pr===def.pr))t.ex.push(JSON.parse(JSON.stringify(def)));
+  }
+  for(const p of plan)for(const e of p.ex){
+    const def=DEFAULT_PLAN.find(x=>x.id===p.id)?.ex.find(x=>x.id===e.id);
+    if(def&&(e.id==="b10dips"||e.id==="b11push")&&e.n===def.n&&e.max===undefined)e.max=MAX_KEYS[e.id];
   }
 }
 // One-time repairs for saved plans, applied in order. Each stores its key once it has run,
@@ -1062,6 +1122,7 @@ const PLAN_PATCHES=[
   {key:"maxKeysVersion",v4Only:true,apply:addMaxKeys},
   {key:"fingerStagesVersion",v4Only:true,apply:addFingerStages},
   {key:"restVersion",v4Only:true,apply:shortenRests},
+  {key:"dipPushMaxVersion",v4Only:true,apply:addDipPushMaxes},
 ];
 function patchFlags(value){ return Object.fromEntries(PLAN_PATCHES.map(p=>[p.key,value(p.key)])); }
 // `saved` is the stored record (state, backup or archive) whose flags say what already ran.
